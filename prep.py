@@ -5,7 +5,10 @@ chunk = int(sys.argv[2])
 bad = re.compile(r'[&+%#= ]')
 
 if not os.path.exists('rockyou.txt'):
-    urllib.request.urlretrieve('https://github.com/brannondorsey/naive-hashcat/releases/download/data/rockyou.txt', 'rockyou.txt')
+    print('تنزيل القائمة...')
+    urllib.request.urlretrieve(
+        'https://github.com/brannondorsey/naive-hashcat/releases/download/data/rockyou.txt',
+        'rockyou.txt')
 
 tried = set()
 if os.path.exists('tried.txt'):
