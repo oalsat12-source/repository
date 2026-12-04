@@ -27,6 +27,19 @@ jobs:
       - name: تجهيز الدفعة
         if: steps.chk.outputs.stop != '1'
         run: python3 prep.py "${{ inputs.offset }}" "$CHUNK"
+      - name: فحص الفلتر
+        if: steps.chk.outputs.stop != '1'
+        run: |
+          body=$(curl -s -m 15 -X POST -H 'X-Requested-With: XMLHttpRequest' \
+            --data-urlencode "username-or-email=all1a" \
+            --data-urlencode "password=zzq_9137_no_such_pw" "$API")
+          printf '%s' "$body" > sample.txt
+          echo "$body" | head -c 400
+          if printf '%s' "$body" | tr -d ' \n\r\t' | grep -q '"success":true'; then
+            echo "الفلتر يطابق ردًا خاطئًا، توقف"
+            exit 1
+          fi
+          echo "الفلتر سليم"
       - name: التجريب
         if: steps.chk.outputs.stop != '1'
         run: |
