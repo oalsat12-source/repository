@@ -46,7 +46,7 @@ jobs:
           chmod +x run.sh
           split -n l/16 words.txt part_
           for f in part_*; do ./run.sh "$f" & done
-          wai
+          wait
       - name: حفظ الحالة
         if: always()
         run: |
