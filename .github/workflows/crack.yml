@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       reset:
-        description: "تصفير العداد"
+        description: "true = تصفير العداد، false = متابعة"
         type: choice
         options: ["false", "true"]
         default: "false"
@@ -31,66 +31,101 @@ jobs:
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v5
+
       - name: الحالة
         id: st
         run: |
           if [ -s found.flag ]; then
-            echo "stop=1" >> $GITHUB_OUTPUT
             echo "موجودة مسبقًا: $(cat found.flag)"
+            echo "stop=1" >> $GITHUB_OUTPUT
             exit 0
           fi
-          if [ "${{ inputs.reset }}" = "true" ]; then echo 0 > offset.txt; fi
-          [ -f offset.txt ] || echo 0 > offset.txt
+          if [ "${{ inputs.reset }}" = "true" ]; then
+            echo 0 > offset.txt
+          fi
+          if [ ! -f offset.txt ]; then
+            echo 0 > offset.txt
+          fi
           echo "offset=$(cat offset.txt)" >> $GITHUB_OUTPUT
+
       - name: فحص الفلتر
         if: steps.st.outputs.stop != '1'
         run: |
           body=$(curl -s -m 20 -X POST -H 'X-Requested-With: XMLHttpRequest' \
             --data-urlencode "username-or-email=$USER" \
             --data-urlencode "password=zzq_9137_no_such_pw" "$API")
-          echo "$body" | head -c 400; echo
-          [ -z "$body" ] && { echo "الرد فارغ"; exit 1; }
+          echo "$body" | head -c 400
+          echo
+          if [ -z "$body" ]; then
+            echo "الرد فارغ"; exit 1
+          fi
           if printf '%s' "$body" | tr -d ' \n\r\t' | grep -q '"success":true'; then
             echo "الفلتر يطابق ردًا خاطئًا"; exit 1
           fi
           echo "الفلتر سليم"
+
       - name: تجهيز الدفعة
         if: steps.st.outputs.stop != '1'
-        run: python3 prep.py "${{ steps.st.outputs.offset }}" "$CHUNK"
+        run: |
+          python3 prep.py "${{ steps.st.outputs.offset }}" "$CHUNK"
+          if [ ! -s words.txt ]; then
+            echo "الدفعة فارغة — العداد وصل النهاية"
+            exit 1
+          fi
+
       - name: التجريب
         if: steps.st.outputs.stop != '1'
         run: |
           pip install requests --quiet
           python3 hunt.py
+
       - name: حفظ الحالة
         if: always()
         run: |
-          [ -s found.flag ] && echo "إصابة: $(cat found.flag)"
+          if [ -s found.flag ]; then
+            echo "إصابة: $(cat found.flag)"
+          fi
           adv=$(cat advance.txt 2>/dev/null || echo 0)
           cur=$(cat offset.txt 2>/dev/null || echo 0)
           echo $(( cur + adv )) > offset.txt
           git config user.name bot
           git config user.email bot@local
           for f in found.flag offset.txt total.txt advance.txt; do
-            if [ -f "$f" ]; then git add "$f"; fi
+            if [ -f "$f" ]; then
+              git add "$f"
+            fi
           done
-          if git diff --cached --quiet; then echo "لا تغييرات"; exit 0; fi
+          if git diff --cached --quiet; then
+            echo "لا تغييرات"
+            exit 0
+          fi
           git commit -m "advance to $(cat offset.txt)"
           git pull --rebase || true
           if ! git push; then
-            echo "فشل الدفع — تأكد من Workflow permissions = Read and write"; exit 1
+            echo "فشل الدفع — Workflow permissions يجب أن تكون Read and write"
+            exit 1
           fi
+
       - name: الدفعة التالية
         if: steps.st.outputs.stop != '1'
         run: |
-          if [ -s found.flag ]; then echo "تم الإيجاد: $(cat found.flag)"; exit 0; fi
+          if [ -s found.flag ]; then
+            echo "تم الإيجاد: $(cat found.flag)"
+            exit 0
+          fi
           total=$(cat total.txt)
           next=$(( ${{ steps.st.outputs.offset }} + $(cat advance.txt) ))
-          if [ "$next" -ge "$total" ]; then echo "انتهت القائمة"; exit 0; fi
+          if [ "$next" -ge "$total" ]; then
+            echo "انتهت القائمة"
+            exit 0
+          fi
           code=$(curl -s -o /tmp/r -w '%{http_code}' -X POST \
             -H "Authorization: Bearer ${{ secrets.PAT || github.token }}" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${{ github.repository }}/actions/workflows/crack.yml/dispatches" \
             -d "{\"ref\":\"main\",\"inputs\":{\"reset\":\"false\"}}")
-          echo "HTTP: $code"; cat /tmp/r
-          [ "$code" = "204" ] || echo "الإرسال لم ينجح — سيأتي الدور من الجدولة"
+          echo "HTTP: $code"
+          cat /tmp/r
+          if [ "$code" != "204" ]; then
+            echo "الإرسال لم ينجح — ستأتي الدفعة من الجدولة"
+          fi
