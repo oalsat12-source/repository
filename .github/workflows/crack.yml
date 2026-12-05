@@ -2,11 +2,11 @@ name: crack
 on:
   workflow_dispatch:
     inputs:
-      reset:
-        description: "true = تصفير العداد، false = متابعة"
+      action:
+        description: "continue / clear_flag / restart"
         type: choice
-        options: ["false", "true"]
-        default: "false"
+        options: ["continue", "clear_flag", "restart"]
+        default: "continue"
   schedule:
     - cron: "41 */3 * * *"
 permissions:
@@ -35,18 +35,34 @@ jobs:
       - name: الحالة
         id: st
         run: |
-          if [ -s found.flag ]; then
-            echo "موجودة مسبقًا: $(cat found.flag)"
+          rm -f advance.txt
+          if [ "${{ inputs.action }}" = "restart" ]; then
+            echo 0 > offset.txt
+            rm -f found.flag
+            echo "إعادة من الصفر"
+          fi
+          if [ "${{ inputs.action }}" = "clear_flag" ]; then
+            rm -f found.flag
+            echo "حذف العلم"
+          fi
+          if [ -f found.flag ]; then
+            echo "حجم العلم: $(wc -c < found.flag) بايت | المحتوى: [$(cat found.flag)]"
+          fi
+          flag=$(cat found.flag 2>/dev/null | tr -d '[:space:]')
+          if [ -n "$flag" ]; then
+            echo "موجودة مسبقًا: $flag"
             echo "stop=1" >> $GITHUB_OUTPUT
             exit 0
           fi
-          if [ "${{ inputs.reset }}" = "true" ]; then
-            echo 0 > offset.txt
+          if [ -f found.flag ]; then
+            echo "العلم فارغ، حُذف"
+            rm -f found.flag
           fi
           if [ ! -f offset.txt ]; then
             echo 0 > offset.txt
           fi
           echo "offset=$(cat offset.txt)" >> $GITHUB_OUTPUT
+          echo "البداية من: $(cat offset.txt)"
 
       - name: فحص الفلتر
         if: steps.st.outputs.stop != '1'
@@ -82,15 +98,16 @@ jobs:
       - name: حفظ الحالة
         if: always()
         run: |
-          if [ -s found.flag ]; then
+          if [ -n "$(cat found.flag 2>/dev/null | tr -d '[:space:]')" ]; then
             echo "إصابة: $(cat found.flag)"
           fi
-          adv=$(cat advance.txt 2>/dev/null || echo 0)
           cur=$(cat offset.txt 2>/dev/null || echo 0)
-          echo $(( cur + adv )) > offset.txt
+          adv=$(cat advance.txt 2>/dev/null || echo 0)
+          printf '%s\n' $(( cur + adv )) > offset.txt
+          rm -f advance.txt
           git config user.name bot
           git config user.email bot@local
-          for f in found.flag offset.txt total.txt advance.txt; do
+          for f in found.flag offset.txt total.txt done.txt; do
             if [ -f "$f" ]; then
               git add "$f"
             fi
@@ -109,12 +126,13 @@ jobs:
       - name: الدفعة التالية
         if: steps.st.outputs.stop != '1'
         run: |
-          if [ -s found.flag ]; then
+          if [ -n "$(cat found.flag 2>/dev/null | tr -d '[:space:]')" ]; then
             echo "تم الإيجاد: $(cat found.flag)"
             exit 0
           fi
           total=$(cat total.txt)
-          next=$(( ${{ steps.st.outputs.offset }} + $(cat advance.txt) ))
+          adv=$(cat advance.txt 2>/dev/null || echo 0)
+          next=$(( ${{ steps.st.outputs.offset }} + adv ))
           if [ "$next" -ge "$total" ]; then
             echo "انتهت القائمة"
             exit 0
@@ -123,7 +141,7 @@ jobs:
             -H "Authorization: Bearer ${{ secrets.PAT || github.token }}" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${{ github.repository }}/actions/workflows/crack.yml/dispatches" \
-            -d "{\"ref\":\"main\",\"inputs\":{\"reset\":\"false\"}}")
+            -d "{\"ref\":\"main\",\"inputs\":{\"action\":\"continue\"}}")
           echo "HTTP: $code"
           cat /tmp/r
           if [ "$code" != "204" ]; then
