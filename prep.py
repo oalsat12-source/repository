@@ -11,8 +11,9 @@ if not os.path.exists('rockyou.txt'):
         'rockyou.txt')
 
 tried = set()
-if os.path.exists('tried.txt'):
-    tried = {l.strip() for l in io.open('tried.txt', encoding='utf-8', errors='ignore')}
+for f in ('tried.txt', 'done.txt'):
+    if os.path.exists(f):
+        tried |= {l.strip() for l in io.open(f, encoding='utf-8', errors='ignore')}
 
 seen = set()
 out = []
